@@ -62,7 +62,8 @@ On Windows, with Docker Desktop running, `build.ps1` does the same inside a cont
 ## Install
 
 FruitBasket must be installed and running first, version 0.2.9 or newer (lists, text input, live pages, app audio).
-Send `build/install-fruittube.elf` to the console's ELF loader (port 9021). FruitTube then starts with FruitBasket
+Send `install-fruittube.elf` to the console's ELF loader (port 9021): the one from the
+[latest release](https://github.com/rigid94/FruitTube/releases/latest), or your own `build/install-fruittube.elf`. FruitTube then starts with FruitBasket
 and shows up in its Installed list. `make send` sends the app without installing it: it runs until the console restarts.
 
 The home icon is `icon.png`, an original drawing; `python3 make_icon.py icon.png` redraws it.
