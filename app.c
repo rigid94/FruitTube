@@ -432,19 +432,26 @@ void app_init(void) {
     phone_log("proxy: %s, lists %s", proxy, phone_lists_supported() ? "on" : "off");
     paint();
 }
+// A console check asked for by an empty file in the app's folder. Not while the app is on the phone: a check plays
+// its own video, which would take the place of the one being watched.
+static int probe(const char *name) {
+    if (!phone_trigger(name)) return 0;
+    if (phone_shown() == 1) { phone_log("%s ignored: the app is on the phone", name); return 0; }
+    return 1;
+}
 void app_tick(double now) {
     tick_now = now;
     if (audio_h <= 0 && (phone_host_caps() & PH_CAP_AUDIO)) audio_h = phone_audio_open(PHONE_AUDIO_TV | PHONE_AUDIO_APP_SHOWN);
-    if (phone_trigger("probe")) search("test");
-    if (phone_trigger("probetrend")) trending();
-    if (phone_trigger("probeplay")) { headless = 1; headless_until = now + 20; log_t = now; pick(0, 0); }
-    if (phone_trigger("probelive")) { pthread_mutex_lock(&mu); live_probe = list_gen + 1; pthread_mutex_unlock(&mu); search_more("live news", "&features=live"); }
+    if (probe("probe")) search("test");
+    if (probe("probetrend")) trending();
+    if (probe("probeplay")) { headless = 1; headless_until = now + 20; log_t = now; pick(0, 0); }
+    if (probe("probelive")) { pthread_mutex_lock(&mu); live_probe = list_gen + 1; pthread_mutex_unlock(&mu); search_more("live news", "&features=live"); }
     if (live_probe) {   // (its list has come: play the first for 45 s, unseen)
         pthread_mutex_lock(&mu); int ready = list_gen >= live_probe && !busy && count > 0; pthread_mutex_unlock(&mu);
         if (ready) { live_probe = 0; headless = 1; headless_until = now + 45; log_t = now; pick(0, 0); }
     }
-    int stale = phone_trigger("probestale");   // probeskip, and once it plays its stream addresses are spoiled
-    if (stale || phone_trigger("probeskip")) {   // a video with marked sections (the first: 99 - 123 s), from 93 s
+    int stale = probe("probestale");   // probeskip, and once it plays its stream addresses are spoiled
+    if (stale || probe("probeskip")) {   // a video with marked sections (the first: 99 - 123 s), from 93 s
         pthread_mutex_lock(&mu);
         memset(&videos[0], 0, sizeof videos[0]); snprintf(videos[0].id, sizeof videos[0].id, "3PGKMwgjla0"); snprintf(videos[0].title, sizeof videos[0].title, "SponsorBlock test");
         videos[0].seconds = 1426; if (count < 1) count = 1; dirty = 1;
@@ -456,6 +463,9 @@ void app_tick(double now) {
     paint();
 }
 void app_event(int ev) {
+    if ((headless || live_probe) && (PHONE_EV_IS_ROW(ev) || ev == EV_FT_SEARCH || ev == EV_FT_TRENDING)) {   // someone is using the app: a running check gives way
+        headless = 0; live_probe = 0; phone_log("check ended: the app is in use");
+    }
     pthread_mutex_lock(&mu); struct playback *o = pb; pthread_mutex_unlock(&mu);
     if (ev == EV_FT_SEARCH) phone_text_input("Search YouTube", "", 80);
     else if (ev == PHONE_EV_TEXT) { char q[800]; if (phone_text_input_result(q, sizeof q) == PHONE_TEXT_OK && q[0]) search(q); }

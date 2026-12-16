@@ -12,19 +12,21 @@ FF := build/ffmpeg/ps5
 APP_CFLAGS := -DPHONE_LIVE_PAGE=1 -I$(FF)/include
 APP_SRCS := net.c video/player.c video/bc7.c video/ffstub.c
 APP_LIBS := -L$(FF)/lib -lavformat -lavcodec -lswscale -lswresample -lavutil -lSceNet -lSceSsl -lSceHttp -lpthread
+# make test (the SDK's target) runs our PC test of the reading code
+APP_TEST := test-parse
 # FruitBasket's source (its SDK builds the app): a clone next to this folder, or FRUITBASKET=/path/to/FruitBasket
 FRUITBASKET ?= ../FruitBasket
 ifeq ($(wildcard $(FRUITBASKET)/sdk/app.mk),)
-$(error FruitBasket not found at $(FRUITBASKET): git clone --branch v0.2.9 https://github.com/hadobedo/FruitBasket next to this folder, or set FRUITBASKET=)
+$(error FruitBasket not found at $(FRUITBASKET): git clone --branch v0.3.0 https://github.com/hadobedo/FruitBasket next to this folder, or set FRUITBASKET=)
 endif
 export FRUITBASKET
 include $(FRUITBASKET)/sdk/app.mk
 $(B)/$(APP).elf: parse.h net.h video/player.h video/bc7.h
 
 # PC test of the JSON reading (parse.h) against saved answers in testdata/
-test:
+test-parse:
 	mkdir -p build && cc -fsanitize=address,undefined -g -O1 -Wall -o build/test_parse test_parse.c && build/test_parse
-.PHONY: test
+.PHONY: test-parse
 
 # PC test of the player (video/player.c, video/bc7.c) on build/testmedia/video.mp4 + audio.m4a; needs tools/ffmpeg-libs.sh pc
 FF_PC := build/ffmpeg/pc

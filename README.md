@@ -37,7 +37,7 @@ Limits: 240p (the texture is 256 pixels square), and only what the proxy serves 
 FruitTube builds against FruitBasket's SDK, so clone both side by side:
 
 ```sh
-git clone --branch v0.2.9 https://github.com/hadobedo/FruitBasket
+git clone --branch v0.3.0 https://github.com/hadobedo/FruitBasket
 git clone https://github.com/rigid94/FruitTube
 cd FruitTube
 ```
@@ -48,6 +48,7 @@ On Linux, with clang, lld, nasm, make, git, Python 3 (NumPy and Pillow) and the
 ```sh
 sh tools/ffmpeg-libs.sh ps5    # once: FFmpeg n7.1.1, only the MP4, MPEG-TS and AAC readers and the H.264 and AAC decoders, into build/ffmpeg/ps5
 make                           # build/fruittube.elf
+make check                     # FruitBasket's check of the name, icon and version before a release
 make release                   # build/install-fruittube.elf, the installer
 make send PS5=<console-ip>
 ```
@@ -62,6 +63,7 @@ On Windows, with Docker Desktop running, `build.ps1` does the same inside a cont
 ## Install
 
 FruitBasket must be installed and running first, version 0.2.9 or newer (lists, text input, live pages, app audio).
+The app is built with the 0.3.0 SDK and tested on FruitBasket 0.3.0.
 Send `install-fruittube.elf` to the console's ELF loader (port 9021): the one from the
 [latest release](https://github.com/rigid94/FruitTube/releases/latest), or your own `build/install-fruittube.elf`. FruitTube then starts with FruitBasket
 and shows up in its Installed list. `make send` sends the app without installing it: it runs until the console restarts.
@@ -82,7 +84,7 @@ To use another instance without rebuilding, put its address (for example `https:
 
 `make test-player` (after `sh tools/ffmpeg-libs.sh pc`) plays `build/testmedia/video.mp4` and `audio.m4a` through the player on a PC as fast as it decodes: it checks the clock, a seek, picture and sound counts, and writes three pictures (unpacked from the BC7 the phone would get) and the sound as `out.wav` to look at and listen to. With eight consecutive pieces of a live broadcast saved as `build/testmedia/live/v0.ts` .. `v7.ts` and `a0.aac` .. `a7.aac`, it also plays those as a live stream. The two files are a short video's itag 133 and itag 140 streams, saved from the addresses the proxy's video API gives.
 
-On the console, an empty file in the app's folder runs a check and writes the outcome to `fruittube.log`: `probe` searches for "test", `probetrend` loads Trending, `probeplay` plays the first result for 20 seconds without showing it (downloads, decoding and timing), `probeskip` does the same on a video with marked sections, starting just before the first. `probestale` is `probeskip` with a stream address spoiled mid-way, to check that the app asks for new addresses and carries on. `probelive` searches for a live broadcast and plays the first result for 45 seconds. The log holds counts and status codes, never what was typed.
+On the console, an empty file in the app's folder runs a check and writes the outcome to `fruittube.log`: `probe` searches for "test", `probetrend` loads Trending, `probeplay` plays the first result for 20 seconds without showing it (downloads, decoding and timing), `probeskip` does the same on a video with marked sections, starting just before the first. `probestale` is `probeskip` with a stream address spoiled mid-way, to check that the app asks for new addresses and carries on. `probelive` searches for a live broadcast and plays the first result for 45 seconds. A check is ignored while the app is open on the phone, and one that is running stops as soon as you search or pick a video. The log holds counts and status codes, never what was typed.
 
 ## License
 
