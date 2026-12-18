@@ -12,7 +12,7 @@ from phonekit.ui import *
 
 # The home icon (our own drawing, make_icon.py): the phone's tile and what the game puts on the app's toasts. glyph: until it loads.
 ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.png')
-app = App(name='FruitTube', slug='fruittube', glyph='audio_play', icon=ICON, version='1.0', author='rigid94',
+app = App(name='FruitTube', slug='fruittube', glyph='audio_play', icon=ICON, version='1.0.1', author='rigid94',
           description='Anonymous YouTube on the phone screen, with SponsorBlock skipping', **look.app_args())
 
 def still():
