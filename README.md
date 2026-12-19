@@ -37,7 +37,7 @@ Limits: 240p (the texture is 256 pixels square), and only what the proxy serves 
 FruitTube builds against FruitBasket's SDK, so clone both side by side:
 
 ```sh
-git clone --branch v0.3.3 https://github.com/hadobedo/FruitBasket
+git clone --branch v0.3.4 https://github.com/hadobedo/FruitBasket
 git clone https://github.com/rigid94/FruitTube
 cd FruitTube
 ```
@@ -63,7 +63,7 @@ On Windows, with Docker Desktop running, `build.ps1` does the same inside a cont
 ## Install
 
 FruitBasket must be installed and running first, version 0.2.9 or newer (lists, text input, live pages, app audio).
-The app is built with the 0.3.3 SDK and was tested on FruitBasket 0.3.0.
+The app is built with the 0.3.4 SDK and was tested on FruitBasket 0.3.0.
 Send `install-fruittube.elf` to the console's ELF loader (port 9021): the one from the
 [latest release](https://github.com/rigid94/FruitTube/releases/latest), or your own `build/install-fruittube.elf`. FruitTube then starts with FruitBasket
 and shows up in its Installed list. `make send` sends the app without installing it: it runs until the console restarts.
