@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """FruitTube: anonymous YouTube browsing for FruitBasket, playing on the phone's own screen.
 TEXT(0) status, TEXT(1) selected title, TEXT(2) selected channel, TEXT(3) the volume, TEXT(4) a line about the video, TEXT(5) Playing /
-Paused / Loading, TEXT(6) where playback is, TEXT(7) On / Off (skipping marked sections). List value: the video's length.
+Paused / Loading, TEXT(6) where playback is, TEXT(7) On / Off (skipping marked sections), TEXT(8) the server in use, TEXT(9) how
+a server check is going (on the Server page TEXT(4) is its own line). List value: the video's length. Browse and Server show the
+same list (an app has one): app.c fills it for the page on screen.
 The Video page (1) is the live page (Makefile: PHONE_LIVE_PAGE=1): its picture is slot 0, which app.c repaints."""
 import os, sys
 # FruitBasket's layout tools: from the clone the Makefile names (FRUITBASKET), by default next to this folder
@@ -12,7 +14,7 @@ from phonekit.ui import *
 
 # The home icon (our own drawing, make_icon.py): the phone's tile and what the game puts on the app's toasts. glyph: until it loads.
 ICON = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icon.png')
-app = App(name='FruitTube', slug='fruittube', glyph='audio_play', icon=ICON, version='1.0.2', author='rigid94',
+app = App(name='FruitTube', slug='fruittube', glyph='audio_play', icon=ICON, version='1.1', author='rigid94',
           description='Anonymous YouTube on the phone screen, with SponsorBlock skipping', **look.app_args())
 
 def still():
@@ -26,15 +28,16 @@ def still():
 VIDEO_TEX = app.picture(still(), 256, slot='VIDEO')   # the first picture: slot 0, the live page's
 VIDEO_H = look.W * 9 // 16
 
-# Video is a details page, not a tab: it is opened by choosing a search result.
-look.use(app, {0: 'Browse', 1: 'Video', 2: 'Settings'})
+# Not tabs: Video is opened by choosing a search result, Server from Browse.
+look.use(app, {0: 'Browse', 1: 'Video', 2: 'Server'})
 
 @app.screen
 def browse():
     intro = label('TXT_Status', 'Search YouTube without signing in.', 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(16), pt(15), pt(8))), color=look.GRAY, size=pt(15), binding=bind_text(TEXT(0)), wrap=True)
     actions = look.group('Actions', [
         look.cell('ROW_Search', 'Search YouTube', text_color=look.LINK, ev='FT_SEARCH'),
-        look.cell('ROW_Trending', 'Trending', text_color=look.LINK, ev='FT_TRENDING', sep=False)])
+        look.cell('ROW_Trending', 'Trending', text_color=look.LINK, ev='FT_TRENDING'),
+        look.cell('ROW_Server', 'Server', value_binding=bind_text(TEXT(8)), ev='FT_SERVER', sep=False)])
     results = list_view('LIST_Results', rows=20, icons=['audio_play'], value='time', empty='Search for a video to begin')
     return stack('STACK_Browse', [intro, look.section('TXT_Actions', 'Actions'), actions, look.section('TXT_Results', 'Results'), results], LP(), padding=0)
 
@@ -52,8 +55,13 @@ def video():
     return stack('STACK_Video', [screen_, title, channel, controls, details], LP(), padding=0)
 
 @app.page(2)
-def settings():
-    note = label('TXT_Note', 'FruitTube uses a public Invidious-compatible privacy proxy. No Google account or API key is used. Videos play here on the phone at 240p; sections SponsorBlock users marked are skipped. To use another instance, put its address (https://...) in the file proxy.txt in the FruitTube folder on the console.', 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(18), pt(15), 0)), color=look.GRAY, size=pt(15), wrap=True)
-    return stack('STACK_Settings', [note], LP(), padding=0)
+def server():
+    line = label('TXT_Line', ' ', 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(16), pt(15), pt(8))), color=look.GRAY, size=pt(15), binding=bind_text(TEXT(4)), wrap=True)
+    actions = look.group('ServerActions', [
+        look.cell('ROW_Add', 'Add your own server', text_color=look.LINK, ev='FT_ADD'),
+        look.cell('ROW_Check', 'Check servers', value_binding=bind_text(TEXT(9)), text_color=look.LINK, ev='FT_CHECK', sep=False)])
+    servers = list_view('LIST_Results', rows=20, icons=['audio_play'], chevron=False, empty=' ')
+    note = label('TXT_Note', 'The servers are public Invidious sites run by volunteers. The one that is asked sees your searches and videos, but no Google account or API key is used.', 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(12), pt(15), pt(12))), color=look.GRAY, size=pt(13), wrap=True)
+    return stack('STACK_Server', [line, actions, note, look.section('TXT_Servers', 'Servers'), servers], LP(), padding=0)
 
 if __name__ == '__main__': app.main()

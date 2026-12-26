@@ -1,5 +1,6 @@
 // PC test for parse.h: `make test` (cc with ASan / UBSan). Reads the saved answers in testdata/.
 #include "parse.h"
+#include "servers.h"
 
 static int fails;
 #define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -89,6 +90,34 @@ int main(void) {
     j = slurp("testdata/live_video_info.json"); n = parse_streams(j, &st); free(j);
     CHECK(n == -2 && st.live && strstr(st.hls, "/api/manifest/hls_variant/"), "live video info: %d, live %d, hls %.60s", n, st.live, st.hls);
     printf("live: picture sq %lld, sound sq %lld\n", tv.sq, ta.sq);
+
+    // playlists and streams that leave the server's name out
+    CHECK(parse_hls_media("#EXTM3U\n#EXTINF:5,\n/v?sq=9\n", &tv) == 0 && !absolute_url("http://10.0.0.2:3000", tv.url, sizeof tv.url) && !strcmp(tv.url, "http://10.0.0.2:3000/v?sq=9"), "relative piece: %s", tv.url);
+    char tight[12] = "/abcdef"; CHECK(absolute_url("https://x.y", tight, sizeof tight) == -1 && !tight[0], "an address that doesn't fit");
+
+    // server addresses as people type them
+    static const char *const ADDR[][2] = {{"https://my.server", "https://my.server"}, {" My.Server/ ", "https://my.server"}, {"HTTP://My.Server:8080/feed/popular?x=1", "http://my.server:8080"},
+        {"192.168.1.20:3000", "http://192.168.1.20:3000"}, {"nas.local", "http://nas.local"}, {"nas:3000", "http://nas:3000"}, {"localhost", "http://localhost"}, {"https://a.b\r\n", "https://a.b"},
+        {"", 0}, {"https://", 0}, {"funny cats", 0}, {"cats", 0}, {"my.server and more", 0}, {"https://user@my.server", 0}, {"my.server:99999", 0}, {"my.server:", 0}, {"my..server", 0}, {".server", 0}, {"ftp://my.server", 0}, {"my.server:80a", 0}};
+    for (size_t i = 0; i < sizeof ADDR / sizeof *ADDR; i++) {
+        char a[SERVER_LEN] = ""; int r = server_address(ADDR[i][0], a, sizeof a);
+        CHECK(ADDR[i][1] ? !r && !strcmp(a, ADDR[i][1]) : r == -1, "address \"%s\": %d \"%s\"", ADDR[i][0], r, a);
+    }
+    // the public directory's saved answer
+    char found[MAX_SERVERS][SERVER_LEN]; j = slurp("testdata/instances.json"); n = parse_directory(j, found, MAX_SERVERS); free(j);
+    CHECK(n == 1 && !strcmp(found[0], "https://yt.chocolatemoo53.com"), "directory: %d open to apps, first %s", n, n > 0 ? found[0] : "-");
+    CHECK(parse_directory("<html>", found, MAX_SERVERS) == -1 && parse_directory("[]", found, MAX_SERVERS) == 0 && parse_directory("[[\"a.b\",{\"api\":true", found, MAX_SERVERS) == 0, "not a directory");
+    // which server is asked: per kind, failed ones last, for ten minutes; a picked one alone
+    struct server sv[MAX_SERVERS]; int ns = 0, o[MAX_SERVERS];
+    servers_add(sv, &ns, "https://a", SV_BUILTIN); servers_add(sv, &ns, "https://b", SV_BUILTIN); servers_add(sv, &ns, "https://c", SV_BUILTIN);
+    CHECK(servers_add(sv, &ns, "https://b", SV_FOUND) == 1 && ns == 3, "a server twice");
+    servers_mark(sv, ns, "https://a", SK_VIDEO, -1, 1000);
+    CHECK(servers_order(sv, ns, "", SK_VIDEO, 1001, o) == 3 && o[0] == 1 && o[1] == 2 && o[2] == 0, "after a failure: %d %d %d", o[0], o[1], o[2]);
+    CHECK(servers_order(sv, ns, "", SK_SEARCH, 1001, o) == 3 && o[0] == 0, "a video failure moved it for searches");
+    CHECK(servers_order(sv, ns, "", SK_VIDEO, 1000 + SERVER_REST, o) == 3 && o[0] == 0, "not forgiven after ten minutes");
+    CHECK(servers_order(sv, ns, "https://c", SK_VIDEO, 1001, o) == 1 && o[0] == 2, "a picked server isn't alone");
+    for (int i = 0; i < 20; i++) { char u[40]; snprintf(u, sizeof u, "https://s%d", i); servers_add(sv, &ns, u, SV_FOUND); }
+    CHECK(ns == MAX_SERVERS && servers_add(sv, &ns, "https://mine", SV_OWN) == 0 && ns == MAX_SERVERS && !strcmp(sv[1].url, "https://a"), "a full list: %d, second %s", ns, sv[1].url);
 
     printf(fails ? "%d FAILED\n" : "all checks passed\n", fails);
     return fails != 0;

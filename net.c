@@ -9,6 +9,7 @@
 #include <string.h>
 #include <strings.h>
 #include <stdio.h>
+#include <pthread.h>
 #include "net.h"
 
 int sceNetInit(void);
@@ -28,6 +29,8 @@ int sceHttpsSetSslCallback(int, int (*)(int, unsigned int, void *const *, int, v
 int sceHttpSetResponseHeaderMaxSize(int, size_t);
 int sceHttpAddRequestHeader(int, const char *, const char *, uint32_t);
 int sceHttpSetAutoRedirect(int, int);
+int sceHttpSetConnectTimeOut(int, uint32_t);
+int sceHttpSetRecvTimeOut(int, uint32_t);
 int sceHttpGetAllResponseHeaders(int, char **, size_t *);
 
 #define VERIFY_UNKNOWN_CA 0x20
@@ -38,7 +41,7 @@ static int ssl_cb(int ssl, unsigned int err, void *const *certs, int n, void *ar
     if (err & ~VERIFY_UNKNOWN_CA) snprintf(net_why, sizeof net_why, "certificate refused (verify error %x)", err);
     return err & ~VERIFY_UNKNOWN_CA ? -1 : 0;
 }
-static int net_init(void) {
+static int net_open(void) {
     if (g_tmpl >= 0) return 0;
     int r = sceNetInit();
     int pool = sceNetPoolCreate("fruittube", 64 * 1024, 0);
@@ -54,13 +57,21 @@ static int net_init(void) {
     else snprintf(net_why, sizeof net_why, "init: net %x pool %x ssl %x http %x tmpl %x", r, pool, ssl, http, g_tmpl);
     return g_tmpl < 0 ? -1 : 0;
 }
+static int net_init(void) {   // (a search and a server check can be the first at the same time)
+    static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&m); int r = net_open(); pthread_mutex_unlock(&m);
+    return r;
+}
+// A server that is gone must not hold the app up: 8 seconds to connect, `quiet` seconds without a byte.
+static void net_limits(int req, unsigned quiet) { sceHttpSetConnectTimeOut(req, 8 * 1000000); sceHttpSetRecvTimeOut(req, quiet * 1000000); }
 
-int net_get(const char *url, uint8_t **out, size_t *n, size_t max, volatile uint32_t *got) {
+static int get(const char *url, uint8_t **out, size_t *n, size_t max, volatile uint32_t *got, unsigned quiet) {
     *out = NULL; *n = 0; net_why[0] = 0;
     if (net_init()) return NET_ESETUP;
     int c = sceHttpCreateConnectionWithURL(g_tmpl, url, true); if (c < 0) { snprintf(net_why, sizeof net_why, "connection %x", c); return NET_ESETUP; }
     int req = sceHttpCreateRequestWithURL(c, 0 /* GET */, url, 0);
     if (req < 0) { snprintf(net_why, sizeof net_why, "request %x", req); sceHttpDeleteConnection(c); return NET_ESETUP; }
+    net_limits(req, quiet);
     int status = 0, r = NET_ECONNECT, e = sceHttpSendRequest(req, NULL, 0);
     if (e) { int en = 0; uint32_t det = 0; sceHttpsGetSslError(req, &en, &det); if (!net_why[0]) snprintf(net_why, sizeof net_why, "send %x (ssl %x %x)", e, en, det); }
     else if ((e = sceHttpGetStatusCode(req, &status))) snprintf(net_why, sizeof net_why, "status %x", e);
@@ -77,6 +88,8 @@ int net_get(const char *url, uint8_t **out, size_t *n, size_t max, volatile uint
     sceHttpDeleteRequest(req); sceHttpDeleteConnection(c);
     return r;
 }
+int net_get(const char *url, uint8_t **out, size_t *n, size_t max, volatile uint32_t *got) { return get(url, out, n, max, got, 30); }
+int net_ask(const char *url, uint8_t **out, size_t *n, size_t max) { return get(url, out, n, max, NULL, 12); }
 
 // Bytes off .. off + len - 1 of url into out (a Range request; redirects are followed). Returns how many came
 // (fewer at the end of the file), or < 0: NET_E*, or minus the HTTP status when it is neither 206 nor 200.
@@ -87,6 +100,7 @@ int net_get_range(const char *url, int64_t off, int len, uint8_t *out) {
     int c = sceHttpCreateConnectionWithURL(g_tmpl, url, true); if (c < 0) { snprintf(net_why, sizeof net_why, "connection %x", c); return NET_ESETUP; }
     int req = sceHttpCreateRequestWithURL(c, 0 /* GET */, url, 0);
     if (req < 0) { snprintf(net_why, sizeof net_why, "request %x", req); sceHttpDeleteConnection(c); return NET_ESETUP; }
+    net_limits(req, 30);
     char range[80]; snprintf(range, sizeof range, "bytes=%lld-%lld", (long long)off, (long long)(off + len - 1));
     int status = 0, r = NET_ECONNECT, e = sceHttpAddRequestHeader(req, "Range", range, 0 /* replace */);
     if (e) snprintf(net_why, sizeof net_why, "range header %x", e);
@@ -130,6 +144,7 @@ int net_resolve(const char *url, char *out, size_t cap, long long *total) {
         int c = sceHttpCreateConnectionWithURL(g_tmpl, out, true); if (c < 0) { snprintf(net_why, sizeof net_why, "connection %x", c); r = NET_ESETUP; break; }
         int req = sceHttpCreateRequestWithURL(c, 0 /* GET */, out, 0);
         if (req < 0) { snprintf(net_why, sizeof net_why, "request %x", req); sceHttpDeleteConnection(c); r = NET_ESETUP; break; }
+        net_limits(req, 12);
         int status = 0, more = 0, e = sceHttpSetAutoRedirect(req, 0);
         char *h = NULL; size_t hn = 0;
         if (!e) e = sceHttpAddRequestHeader(req, "Range", "bytes=0-0", 0);

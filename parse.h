@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #define MAX_RESULTS 20
 #define MAX_SEGS 24
@@ -196,6 +197,7 @@ static int m3u_attr(const char *line, const char *eol, const char *name, char *o
     }
     return -1;
 }
+static int m3u_url(const char *p) { return !strncmp(p, "http", 4) || (p[0] == '/' && p[1] != '/'); }   // ('/': on the same server, see absolute_url)
 static const char *m3u_eol(const char *p) { while (*p && *p != '\n' && *p != '\r') p++; return p; }
 static const char *m3u_next(const char *p) { p = m3u_eol(p); while (*p == '\n' || *p == '\r') p++; return p; }
 // The master playlist: the H.264 picture nearest 240 lines (with the better sound when there are two of that size)
@@ -208,7 +210,7 @@ static int parse_hls_master(const char *m, struct hls *h) {
         const char *e = m3u_eol(p);
         if (strncmp(p, "#EXT-X-STREAM-INF:", 18)) continue;
         const char *u = m3u_next(p), *ue = m3u_eol(u);
-        if (strncmp(u, "http", 4) || (size_t)(ue - u) >= sizeof h->video) continue;
+        if (!m3u_url(u) || (size_t)(ue - u) >= sizeof h->video) continue;
         if (!m3u_attr(p, e, "CODECS", v, sizeof v) && !strstr(v, "avc1")) continue;
         int height = 0; if (!m3u_attr(p, e, "RESOLUTION", v, sizeof v)) { const char *x = strchr(v, 'x'); if (x) height = atoi(x + 1); }
         long bw = m3u_attr(p, e, "BANDWIDTH", v, sizeof v) ? 0 : atol(v);
@@ -224,7 +226,7 @@ static int parse_hls_master(const char *m, struct hls *h) {
         const char *e = m3u_eol(p); char g[64], type[16];
         if (strncmp(p, "#EXT-X-MEDIA:", 13) || m3u_attr(p, e, "TYPE", type, sizeof type) || strcmp(type, "AUDIO")) continue;
         if (m3u_attr(p, e, "GROUP-ID", g, sizeof g) || strcmp(g, group)) continue;
-        if (!m3u_attr(p, e, "URI", h->audio, sizeof h->audio) && !strncmp(h->audio, "http", 4)) break;
+        if (!m3u_attr(p, e, "URI", h->audio, sizeof h->audio) && m3u_url(h->audio)) break;
         h->audio[0] = 0;
     }
     return 0;
@@ -248,7 +250,7 @@ static int parse_hls_media(const char *m, struct hls_tail *t) {
     const char *last = NULL, *last_e = NULL;
     for (const char *p = m; *p; p = m3u_next(p)) {
         if (!strncmp(p, "#EXT-X-ENDLIST", 14)) t->ended = 1;
-        if (!strncmp(p, "http", 4)) { last = p; last_e = m3u_eol(p); }
+        if (m3u_url(p)) { last = p; last_e = m3u_eol(p); }
     }
     if (!last || (size_t)(last_e - last) >= sizeof t->url) return -3;
     memcpy(t->url, last, (size_t)(last_e - last)); t->url[last_e - last] = 0;
